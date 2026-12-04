@@ -1,14 +1,16 @@
-"""End-to-end test of the Rubys portal against local copies of both admins.
+"""End-to-end test of the Rubys portal against local copies of all three admins.
 
     (in C:/WhisperingWillows)  npm run local        -> http://127.0.0.1:8090
     (in C:/TeakTownAdmin)      npm run local        -> http://127.0.0.1:8091
+    (in C:/SerenityAdmin)      npm run local        -> http://127.0.0.1:8092
     (in C:/Rubys)              npm run dev          -> http://localhost:5190
     python tests/test_portal.py
+    RUBYS_HOSTED=1 python tests/test_portal.py   (WW and TT in folders of 127.0.0.1:8095, like ruby.dranzo.com)
 
 LOCAL ONLY. Signs in to each admin's API with the local test accounts in its
 .localrun/secrets.json and, in those local databases only, creates or resets two
 test users:
-  portal.test@rubys.test      Administrator, same password in both admins
+  portal.test@rubys.test      Administrator, same password in every admin
   ww.frontdesk@rubys.test     Front Desk, in Whispering Willows only
 It creates no bookings or other records. Screenshots go to tests/screenshots/.
 """
@@ -24,13 +26,22 @@ from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-PORTAL = os.environ.get("RUBYS_URL", "http://localhost:5190")
+HOSTED = os.environ.get("RUBYS_HOSTED") == "1"  # admins in folders of the portal's site, as on ruby.dranzo.com
+PORTAL = os.environ.get("RUBYS_URL", "http://127.0.0.1:8095" if HOSTED else "http://localhost:5190")
 APPS = {
     "ww": {"name": "Whispering Willows", "origin": "http://127.0.0.1:8090", "root": Path("C:/WhisperingWillows"),
            "token": "whispering-willows.token"},
     "tt": {"name": "TeakTown", "origin": "http://127.0.0.1:8091", "root": Path("C:/TeakTownAdmin"),
            "token": "teaktown-admin.token"},
+    "sr": {"name": "Serenity", "origin": "http://127.0.0.1:8092", "root": Path("C:/SerenityAdmin"),
+           "token": "serenity-admin.token"},
 }
+for a in APPS.values():
+    a["admin"], a["api"] = a["origin"] + "/admin", a["origin"] + "/api"
+if HOSTED:  # local copy of ruby.dranzo.com: portal at /, WW and TT in folders (see docs/DEPLOY.md)
+    for key, folder in (("ww", "whisperingwillows"), ("tt", "teaktown")):
+        APPS[key]["origin"] = PORTAL
+        APPS[key]["admin"], APPS[key]["api"] = f"{PORTAL}/{folder}/admin", f"{PORTAL}/{folder}/api"
 for a in APPS.values():
     if not a["origin"].startswith("http://127.0.0.1"):
         sys.exit("This test only runs against local admins.")
@@ -55,7 +66,7 @@ def api(app, path, method="GET", body=None, token=None):
     if token:
         headers["Authorization"] = f"Bearer {token}"
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(APPS[app]["origin"] + "/api" + path, method=method, data=data, headers=headers)
+    req = urllib.request.Request(APPS[app]["api"] + path, method=method, data=data, headers=headers)
     with urllib.request.urlopen(req) as res:
         return json.loads(res.read() or b"{}")
 
@@ -90,6 +101,7 @@ SHARED = ("portal.test@rubys.test", secrets.token_urlsafe(12))
 WW_ONLY = ("ww.frontdesk@rubys.test", secrets.token_urlsafe(12))
 ensure_user("ww", SHARED[0], "Portal Tester", "Administrator", SHARED[1])
 ensure_user("tt", SHARED[0], "Portal Tester", "Administrator", SHARED[1])
+ensure_user("sr", SHARED[0], "Portal Tester", "Administrator", SHARED[1])
 ensure_user("ww", WW_ONLY[0], "WW Front Desk", "Front Desk", WW_ONLY[1])
 
 
@@ -109,7 +121,7 @@ def frame(page, app):
 
 
 def frame_obj(page, app):
-    return next(f for f in page.frames if f.url.startswith(APPS[app]["origin"]))
+    return next(f for f in page.frames if f.url.startswith(APPS[app]["admin"]))
 
 
 def portal_login(page, email, password):
@@ -146,7 +158,7 @@ with sync_playwright() as p:
     expect(page.get_by_role("alert")).to_contain_text("Incorrect", timeout=20000)
     check(page.get_by_role("button", name="Switch Admin Panel").count() == 0, "wrong password: error shown, still no switcher")
 
-    # 3. One sign-in opens both admins
+    # 3. One sign-in opens every admin
     portal_login(page, *SHARED)
     expect(page.get_by_role("button", name="Switch Admin Panel")).to_be_visible(timeout=20000)
     expect(page.locator("header")).to_contain_text("Portal Tester", timeout=10000)
@@ -167,6 +179,24 @@ with sync_playwright() as p:
     check(page.get_by_text("Sign in to TeakTown").count() == 0, "TeakTown already signed in by the same sign-in")
     page.screenshot(path=str(SHOTS / "desktop-tt-dashboard.png"))
 
+    switch_to(page, "Serenity")
+    expect(page).to_have_url(re.compile(re.escape(PORTAL) + r"/sr/?$"), timeout=10000)
+    expect(frame(page, "sr").get_by_role("link", name="Room Configurations").first).to_be_visible(timeout=15000)
+    check(page.get_by_text("Sign in to Serenity").count() == 0, "Serenity already signed in by the same sign-in")
+    check(page.title() == "Serenity · Rubys Admin", "Serenity panel title")
+    # Rooms live under Room Configurations → Rooms
+    frame(page, "sr").get_by_role("link", name="Room Configurations").first.click()
+    expect(page).to_have_url(re.compile(re.escape(PORTAL) + r"/sr/configuration"), timeout=10000)
+    expect(frame(page, "sr").get_by_text("Forest Dormitory").first).to_be_visible(timeout=10000)
+    check(True, "Serenity's own rooms show (Forest Dormitory)")
+    check(frame(page, "sr").get_by_role("button", name="Add room").count() == 1, "Serenity has Add room")
+    page.screenshot(path=str(SHOTS / "desktop-sr-rooms.png"))
+    page.get_by_role("button", name="Switch Admin Panel").click()
+    page.wait_for_timeout(200)
+    page.screenshot(path=str(SHOTS / "desktop-switcher-three.png"))
+    check(page.get_by_role("menuitemradio").count() == 3, "the switcher lists three admins")
+    page.keyboard.press("Escape")
+
     switch_to(page, "Whispering Willows")
     expect(page).to_have_url(PORTAL + "/ww/bookings", timeout=10000)
     check(frame_obj(page, "ww").evaluate("window.__rubysMarker") == "still-here", "switching back keeps the page (no reload)")
@@ -174,13 +204,23 @@ with sync_playwright() as p:
     # 4. Isolation: each admin holds only its own token; the portal holds none
     ww_keys = frame_obj(page, "ww").evaluate("Object.keys(localStorage)")
     tt_keys = frame_obj(page, "tt").evaluate("Object.keys(localStorage)")
+    sr_keys = frame_obj(page, "sr").evaluate("Object.keys(localStorage)")
     portal_keys = page.evaluate("Object.keys(localStorage)")
-    check(ww_keys == [APPS["ww"]["token"]], f"WW frame storage holds only its own token ({ww_keys})")
-    check(tt_keys == [APPS["tt"]["token"]], f"TT frame storage holds only its own token ({tt_keys})")
-    check(portal_keys == ["rubys.lastApp"], f"portal storage holds no tokens or passwords ({portal_keys})")
+    if HOSTED:
+        # WW, TT and the portal share one site's storage; each admin still keeps its own key.
+        shared = sorted([APPS["ww"]["token"], APPS["tt"]["token"], "rubys.lastApp"])
+        check(sorted(ww_keys) == shared and sorted(tt_keys) == shared and sorted(portal_keys) == shared,
+              f"WW, TT and the portal share one storage, each admin under its own key ({sorted(portal_keys)})")
+    else:
+        check(ww_keys == [APPS["ww"]["token"]], f"WW frame storage holds only its own token ({ww_keys})")
+        check(tt_keys == [APPS["tt"]["token"]], f"TT frame storage holds only its own token ({tt_keys})")
+        check(portal_keys == ["rubys.lastApp"], f"portal storage holds no tokens or passwords ({portal_keys})")
+    check(sr_keys == [APPS["sr"]["token"]], f"Serenity frame storage holds only its own token ({sr_keys})")
     ww_token = frame_obj(page, "ww").evaluate(f"localStorage.getItem('{APPS['ww']['token']}')")
     tt_token = frame_obj(page, "tt").evaluate(f"localStorage.getItem('{APPS['tt']['token']}')")
-    check(ww_token != tt_token, "the two admins issued separate sessions")
+    sr_token = frame_obj(page, "sr").evaluate(f"localStorage.getItem('{APPS['sr']['token']}')")
+    check(len({ww_token, tt_token, sr_token}) == 3, "the three admins issued separate sessions")
+    check(status("sr", "/me", tt_token) == 401 and status("tt", "/me", sr_token) == 401, "Serenity and TT reject each other's tokens")
     check(status("tt", "/me", ww_token) == 401, "WW token rejected by the TT API")
     check(status("ww", "/me", tt_token) == 401, "TT token rejected by the WW API")
     page_html = page.content()
@@ -194,9 +234,9 @@ with sync_playwright() as p:
     page.wait_for_timeout(2500)
     api_calls = [(f, u) for f, u in requests if "/api/" in u]
     cross = [(f, u) for f, u in api_calls if not f.startswith(u.split("/api/")[0])]
-    portal_api = [u for f, u in api_calls if f.startswith(PORTAL)]
+    portal_api = [u for f, u in api_calls if not any(f.startswith(a["admin"]) for a in APPS.values())]
     origins = sorted({u.split("/api/")[0] for f, u in api_calls})
-    check(len(origins) == 2 and not cross and not portal_api,
+    check(len(origins) == 3 and not cross and not portal_api,
           f"each frame calls only its own API; the portal calls none ({len(api_calls)} calls)")
 
     # 6. Refresh keeps the session, panel and page
@@ -216,6 +256,7 @@ with sync_playwright() as p:
     check(page.get_by_role("button", name="Switch Admin Panel").count() == 0, "after sign out: login page, no switcher")
     check(status("ww", "/me", ww_token) == 401, "sign out ended the WW session on the server")
     check(status("tt", "/me", tt_token) == 401, "sign out ended the TT session on the server")
+    check(status("sr", "/me", sr_token) == 401, "sign out ended the Serenity session on the server")
     expect(page).to_have_url(PORTAL + "/", timeout=5000)
 
     # 9. An account that exists in only one admin: in there, asked to sign in for the other
@@ -249,10 +290,10 @@ with sync_playwright() as p:
 
     # 10. A site that is not the portal gets no embed mode and cannot drive the admin
     other = ctx.new_page()
-    other.goto(APPS["tt"]["origin"] + "/admin/login")
-    other.evaluate(f"""document.body.innerHTML = '<iframe id=x style="width:380px;height:700px" src="{APPS['ww']['origin']}/admin/login?embed=rubys"></iframe>'""")
+    other.goto(APPS["sr"]["admin"] + "/login")  # Serenity's own site: not the portal
+    other.evaluate(f"""document.body.innerHTML = '<iframe id=x style="width:380px;height:700px" src="{APPS['ww']['admin']}/login?embed=rubys"></iframe>'""")
     other.wait_for_timeout(2500)
-    wf = next(f for f in other.frames if f.url.startswith(APPS["ww"]["origin"]))
+    wf = next(f for f in other.frames if f.url.startswith(APPS["ww"]["admin"]))
     other.evaluate(f"""document.getElementById('x').contentWindow.postMessage({{source:'rubys-portal', type:'login', id:'ww:x', email:'{SHARED[0]}', password:'{SHARED[1]}'}}, '*')""")
     other.wait_for_timeout(2000)
     check(wf.evaluate(f"localStorage.getItem('{APPS['ww']['token']}')") is None, "a non-portal parent cannot sign the admin in")

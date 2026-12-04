@@ -10,3 +10,4 @@ backups/
 
 # Local test output
 tests/screenshots/
+.local-hosted/

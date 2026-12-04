@@ -8,9 +8,9 @@ import { cleanPath, parseLocation, portalPath, recallApp, rememberApp } from './
 import type { AdminUser, FrameState } from './types'
 
 // ------------------------------------------------------------------
-//  One portal sign-in for both admins.
+//  One portal sign-in for every admin.
 //
-//  Both admins are framed (hidden) from the start. The portal's login page
+//  Every admin is framed (hidden) from the start. The portal's login page
 //  sends the Admin ID and password to each admin's own frame, and each admin
 //  signs in through its own API, so tokens never leave their own site and
 //  the portal never stores the password. The switcher and panels appear
@@ -105,10 +105,9 @@ export default function App() {
   // Messages from the admins.
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
-      const app = APPS.find((a) => a.origin && a.origin === e.origin)
+      // Several admins can share an origin (folders of one site), so the sending frame decides which one it is.
+      const app = APPS.find((a) => a.origin && a.origin === e.origin && !!e.source && frameRefs.current[a.id]?.contentWindow === e.source)
       if (!app) return
-      const frame = frameRefs.current[app.id]
-      if (!frame || e.source !== frame.contentWindow) return
       const d = e.data as Record<string, unknown> | null
       if (!d || d.source !== 'rubys-admin') return
       if (d.type === 'state') {

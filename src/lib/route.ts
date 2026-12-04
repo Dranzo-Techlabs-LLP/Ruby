@@ -1,5 +1,5 @@
 // ------------------------------------------------------------------
-//  Portal addresses:  /ww/<admin page>   and   /tt/<admin page>
+//  Portal addresses:  /ww/<admin page>,  /tt/<admin page>  and  /sr/<admin page>
 //  e.g. /tt/bookings/TT-00012 shows Teak Town's booking TT-00012.
 //  The choice is also remembered in localStorage, so "/" reopens it.
 // ------------------------------------------------------------------
@@ -20,7 +20,7 @@ export function cleanPath(value: unknown): string {
 }
 
 export function parseLocation(loc: Location): { app: AppId | null; path: string } {
-  const m = /^\/(ww|tt)(\/.*)?$/.exec(loc.pathname)
+  const m = /^\/(ww|tt|sr)(\/.*)?$/.exec(loc.pathname)
   if (!m) return { app: null, path: '/' }
   return { app: m[1] as AppId, path: cleanPath((m[2] || '/') + loc.search) }
 }

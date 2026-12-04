@@ -79,6 +79,213 @@ Requested: a single portal login (Admin ID + password); panels can only be switc
 Note: one sign-in opens an admin only where the same Admin ID (email) and password exist in that
 admin's Users page. Otherwise that admin asks for its own sign-in inside the portal.
 
+### Single portal login (2026-11-24)
+Using `deploy/set-admin-password.php` from WHM Terminal (the user typed each password):
+- Whispering Willows: new password for `admin@whisperingwillows.com` (Administrator).
+- TeakTown: new password for `admin@theteaktown.com`, and a new Administrator account
+  `admin@whisperingwillows.com` with the same password as in Whispering Willows.
+- Their old sign-in sessions were signed out. Users-table backups (made before each change):
+  `/root/rubys-backups-20261124/users-*.json`. The script was deleted from both accounts afterwards.
+- Then, at the user's request, the portal Admin ID became **`admin@ruby.com`** (same password):
+  Whispering Willows got a new Administrator `admin@ruby.com` with the password hash copied from
+  `admin@whisperingwillows.com` (which stays as it was); in TeakTown the portal account
+  `admin@whisperingwillows.com` was renamed to `admin@ruby.com`. Backups first:
+  `/root/rubys-backups-20261124/<db>-users-before-ruby.sql` (mysqldump of `users`).
+
+## 2026-11-30: Add room (both admins)
+
+The Rooms page in both admins has an **Add room** button (name, short code, colour, optional
+description, min/max guests, base rate). Added rooms are stored in a new `added_rooms` table in each
+admin's own database (created automatically on the first add) and appear everywhere rooms do
+(calendar, room filters, new booking, reports). An added room can be removed (bin icon) only
+while no booking, expense or user refers to it; built-in rooms can't be removed. Adding and
+removing need the `edit_villas` right (Administrator by default).
+
+- **TeakTown** (`C:\TeakTownAdmin`, uncommitted): built in this project's session —
+  `src/lib/config.ts`, `src/types.ts`, `src/lib/api.ts`, `src/data/store.tsx`, `src/pages/Rooms.tsx`,
+  `src/pages/Calendar.tsx`, `server/api/lib.php`, `server/api/index.php` (`POST /rooms`,
+  `DELETE /rooms/{id}`, capacity edits allowed for added rooms), `server/api/install.php`.
+  Local tests: 22 API checks and 16 browser checks passed.
+- **Whispering Willows** (`C:\WhisperingWillows`): built by the separate Saiyad-WhisperingWillows
+  session (same design); deployed from here after reviewing its server code.
+- **Deployed** 2026-11-30 from WHM Terminal: `public_html/admin/` and `public_html/api/{index,lib}.php`
+  in each account (`config.php` untouched). The live API files differed from the previous ones
+  only by the add-room code. Backups first, per account, in `~/rubys-backups-20261130/`:
+  `admin/`, `api/index.php`, `api/lib.php` and a full `mysqldump` (`<db>.sql.gz`).
+  Undo: copy `admin/` and `api/*.php` back from that folder.
+- Live check: both admins serve the new build; `/api/rooms` refuses requests without a sign-in (401);
+  the portal can still frame both.
+
+## 2026-11-30: Serenity added as a third panel
+
+- **New admin `C:\SerenityAdmin`** (local git repo, nothing committed): a copy of the Teak Town admin,
+  renamed to Serenity (PHP namespace `SerenityAdmin`, token key `serenity-admin.token`, invoice
+  prefix `SR-`), with the website's five rooms (Garden Double Room, Timber Room, Timber Family Room,
+  Bunk Room, Forest Dormitory; the dormitory's 1–10 capacity is a placeholder), Serenity's
+  night-forest green and copper colours and leaf mark, and blank contact details (TT's were removed,
+  not reused). It keeps the portal add-on and `frame-ancestors 'self' https://ruby.dranzo.com`.
+  Local: `npm run local` (set `SR_PHP` to a PHP 8 with pdo_mysql) → http://127.0.0.1:8092 (MySQL 3319).
+- **Hosting**: https://serenity.dranzo.com, cPanel account `serenitydranzo` (the account and the DNS
+  record already existed; the Serenity website session put the public website at `/`). The admin
+  package holds only `admin/` and `api/`, and its installer refuses anything else, so the website's
+  files and `.htaccess` are never touched. Installed 2026-11-30 with `sr-deploy/deploy-whm.sh`:
+  database `serenitydranzo_sr`, user `serenitydranzo_srapp` (password only in `api/config.php`),
+  first admin `admin@ruby.com` (the user typed the password). Backup of `public_html` before:
+  `/home/serenitydranzo/sr-backups/`. Installer files removed afterwards.
+- **Portal**: third entry in `src/apps.ts` (`sr`, addresses `/sr/...`), `VITE_SR_ORIGIN` in both
+  `.env` files, `scripts/build.mjs` checks every admin address and puts all three in `frame-src`,
+  `tests/test_portal.py` covers Serenity (39 checks passed locally).
+  Deployed 2026-11-30; previous version in `/home/rubydranzo/portal-backups/public_html-20261130-serenity/`.
+- **Incident**: deploying the portal, `chown -R rubydranzo:rubydranzo public_html` changed the folder's
+  group from `nobody`, and ruby.dranzo.com returned 403 for about a minute until it was set back
+  (`chgrp nobody public_html`, mode 750). Never change the group of `public_html` itself.
+
+## 2026-11-30: All three admins rebuilt in the Resoria style
+
+At the user's request the three panels now have the UI, menu and features of the Resoria admin
+(`C:\Resoria`, the zip `resoria-deploy-20261130-1514.zip`): Dashboard (room status board, charts),
+Bookings (bills, room availability), Calendar, Expenses, **Cash Deposit** (kept from ours),
+**Inventory**, Reports, **Financial Overview**, **Users and Role**, **Configuration** (rooms, room
+pricing, B2B agents, OTA platforms, referrals, restaurant menu, Conference Hall, inventory master),
+**Rating** (manual entry; the guest feedback link is hidden: `FEEDBACK_LINKS = false`).
+
+- **How**: TeakTown was rebuilt on Resoria's code (helper agent, reviewed and tested here), keeping
+  Cash Deposit, Add / rename / remove room (now with a room category), the portal embed add-on,
+  per-role bootstrap filtering and the stricter booking-prefix rule. Serenity and Whispering
+  Willows were then generated from it by a script (`scratchpad/make_property.py`): same shared code,
+  each with its own name, colours, fonts, logo, token key, prefix, upload folder, rooms and
+  categories. Property settings live in `src/lib/config.ts` (top block), `src/index.css` (@theme),
+  `src/lib/api.ts` TOKEN_KEY, `server/api/lib.php` (PROPERTY SETTINGS block + namespace), `public/`.
+- **Categories**: WW: Water Villa, Garden View, Mountain View, Suite. TT: Rooms. Serenity: Private
+  Rooms, Dormitory. Any room can be moved between categories in Configuration → Rooms (new
+  `PUT /rooms/{id}/category`; built-in rooms keep it in `room_categories`, added rooms in
+  `added_rooms.category`). WW's two rooms added live before categories existed (Bunk Beds,
+  Mountain View Tent 2) were set to Mountain View by SQL at the user's choice.
+- **Database**: upgrades itself on the first API request (`ensure_schema`, schema version 7): new
+  tables (inventory, ratings, charges, events, settings, counters, …) and columns; roles gain the
+  new rights (Administrator: all 23). Nothing is deleted. Before the upgrade each DB had 0 bookings.
+- **Tests (local)**: each admin 48/48 smoke checks (every page/tab, booking + expense + deposit
+  create/delete, room add/rename/remove, Front Desk limits), room rename 20/20, category 10/10,
+  portal 39/39 with all three.
+- **Deployed** 2026-11-30 in two steps, each with backups first, per account:
+  `~/rubys-backups-20261130-resoria/` (before the rebuild: old admin/, api/index.php, lib.php,
+  full DB dump) and `~/rubys-backups-20261130-category/` (before the Category field).
+  Undo the rebuild: copy back admin/ and api/*.php from the `-resoria` folder and restore the DB dump.
+- Local source backups before the rebuild: `C:\Rubys\backups\*-src-20261130-before-resoria.tar.gz`.
+- Whispering Willows' login page has a plain teal gradient (`public/login-bg.jpg`) because no
+  property photo was available; replace it with a real photo when there is one.
+
+## 2026-11-30: Inventory removed, Configuration renamed (all three admins)
+- **Menu**: no Inventory item; "Configuration" is now **Room Configurations** (page title and
+  "Room Configurations → …" hints too). The URL stays `/configuration`.
+- **Room Configurations tabs**: Inventory master and Departments removed (Departments were only
+  used by Inventory → Record usage).
+- **Users and Role**: the two inventory rights are no longer offered.
+- **Old links**: `/inventory/...` goes to the Dashboard. Older stock-purchase expenses still show
+  their reference, without a link.
+- **Nothing deleted**: inventory tables, data and API endpoints are left on the server, so it can
+  be brought back.
+- **Front-end only**: no PHP or database change. Made in C:\TeakTownAdmin and regenerated to
+  Serenity and Whispering Willows (`make_property.py`).
+- **Tests (local)**: each admin 47/47 smoke checks, including the new menu, the page title and
+  the `/inventory` redirect.
+- **Deploy**: bundles `C:\Rubys\release\*-noinventory-20261130.zip` (admin/ only), uploaded to
+  `~/rubys-upload-noinv/` in each account. **Deployed** 2026-11-30 after backing up each account
+  to `~/rubys-backups-20261130-noinventory/` (old admin/ + full DB dump). Live builds: TT
+  `index-Bg3Ll9E6.js`, Serenity `index-Do5erv2u.js`, WW `index-B0GuyUO4.js`; no PHP error logs.
+  Undo: copy admin/ back from that folder.
+
+## 2026-11-30: Fix: room edits not showing in Serenity (all three admins hardened)
+- **Symptom**: in Serenity, renaming or changing a room said "Saved" but the old values stayed on
+  screen, even after reloading. The server *had* saved them (e.g. `room_names` r1 = "Stream
+  Cottage Superior").
+- **Cause**: the Serenity website's `public_html/.htaccess` has `ExpiresDefault "access plus 1 day"`,
+  which also applied to the admin's API replies, so the browser kept showing a day-old
+  `/api/bootstrap`. TeakTown and Whispering Willows don't have that rule.
+- **Fix** (website's .htaccess left untouched): the API sends `Cache-Control: no-store, private`
+  and `Expires: 0` on every reply (`server/api/lib.php` `cors()`), and the admin fetches with
+  `cache: 'no-store'` (`src/lib/api.ts`). Applied to all three so it can't happen elsewhere.
+- **Tests (local)**: new room-edit UI test on each admin (rename, category, base rate, capacity,
+  notes, reload, restore): all pass; 47/47 smoke checks on each; Serenity category test passes.
+- **Deploy**: bundles `C:\Rubys\release\*-nocache-20261130.zip` (admin/ + api/lib.php). Deployed to
+  Serenity on 2026-12-01 with backup `~serenitydranzo/rubys-backups-20261201-nocache/` (verified: the
+  renamed room shows; the test rename was undone). The TT and WW accounts no longer existed.
+
+## 2026-12-01: Whispering Willows and TeakTown moved into ruby.dranzo.com
+- **Why**: the `whisperingwillow` and `teaktown` cPanel accounts were removed in WHM on 2026-12-01
+  (07:33 and 07:36 server time), with their files and databases. The user asked for new admins
+  under ruby.dranzo.com instead of new accounts.
+- **Where**: https://ruby.dranzo.com/whisperingwillows/admin/ and /teaktown/admin/, each with its own
+  `api/`, database (`rubydranzo_ww`, `rubydranzo_tt`), DB user, `config.php` and upload folder
+  (`~/whisperingwillows_admin_uploads`, `~/teaktown_admin_uploads`). Databases are not merged.
+- **Data**: fresh. Bookings, users, rooms added live (WW's Bunk Beds and Mountain View Tent 2) and
+  settings from the old accounts are gone; the server had no account backups. Built-in rooms,
+  categories, colours and logos are as before. Sign-in: admin@ruby.com with the same password as
+  Serenity: its stored hash was copied from `serenitydranzo_sr.users` (users tables backed up first in
+  `~rubydranzo/rubys-backups-20261201-hosted/`; nobody saw or typed the password). Upload folder deleted.
+  Later on 2026-12-01 WW's two rooms were added back through the admin's own `POST /rooms`, under
+  Mountain View with no base rate: Bunk Beds (BB, 1–4 guests) and Mountain View Tent 2 (MV-TENT2,
+  1–3 guests, copied from Mountain View Tent because its old code and capacity weren't recorded).
+- **Portal**: `.env.*` hold full admin addresses (`VITE_*_ADMIN=https://host[/folder]/admin`);
+  `src/apps.ts` frames `<origin><path>`; messages are matched to the sending frame, since two
+  admins now share an origin. CSP `frame-src https://ruby.dranzo.com https://serenity.dranzo.com`.
+- **Same origin**: WW, TT and the portal share ruby.dranzo.com's browser storage (each admin under
+  its own key); sessions, APIs and databases stay separate (tested: each API rejects the other's token).
+- **New files**: `scripts/build-hosted-admins.mjs`, `deploy/setup-hosted-admin.sh`. The admins'
+  `src/lib/embed.ts` also trusts the local test portal at 127.0.0.1:8095.
+- **Tests (local)**: portal 37/37 in both modes (`RUBYS_HOSTED=1` = admins in folders of one origin).
+- **Backup**: `/home/rubydranzo/rubys-backups-20261201-hosted/portal-public_html.tgz` (portal before).
+
+## 2026-12-01: Delete any room; design polish (all three admins)
+- **Delete any room**: Room Configurations → Rooms now has a delete button on every room, built-in ones
+  too. Same rule as before: refused while a booking, expense or user uses the room, and the last room
+  can't be deleted. A built-in room is recorded in a new `removed_rooms` table (created on first use;
+  the room's own name/category rows and its rate override are removed); added rooms are deleted as
+  before. Bootstrap sends `removedRooms`. There is no "restore" button: re-add it with Add room, or
+  delete its row from `removed_rooms`.
+- **Design polish** (ui-ux-pro-max checklist; each property keeps its colours and logo):
+  sidebar items get icons and 44 px rows; KPI cards get an icon, fixed-width figures, a soft shadow
+  and two per row on phones; every clickable thing shows the pointer; 44 px edit/delete and menu
+  buttons; "Skip to main content" link; honours "reduce motion"; a page-shaped placeholder instead
+  of a spinner on first load.
+- **Tests (local)**: 47/47 smoke on each admin; delete-room test (TT, Serenity) and room-edit test
+  (TT, WW) pass; portal 37/37 with the admins in folders.
+- **Deploy bundles**: `release/ruby-teaktown-20261201.zip`, `release/ruby-whisperingwillows-20261201.zip`
+  (admin + api), `release/serenity-rooms-ui-20261201.zip` (admin + api/index.php + api/lib.php).
+- **Deployed** 2026-12-01 to all three, backups first in `~/rubys-backups-20261201-roomsui/` (rubydranzo:
+  per folder; serenitydranzo) with admin/, api/index.php, lib.php and a DB dump. Live builds: TT
+  `index-Ry1Hhq7S.js`, WW `index-BxJ1AI3V.js`, Serenity `index-Dj1C_8qW.js`; no PHP error logs.
+
+## 2026-12-04: New admin password; everything moved to rubyserenity.com
+- **New password**: `deploy/set-admin-password.php` now takes several api folders and asks for the
+  password once (each database is changed in its own PHP process; children get only the hash).
+  The user typed a new admin@ruby.com password in WHM Terminal; it was set in rubydranzo_ww,
+  rubydranzo_tt and serenitydranzo_sr (users tables backed up to `/root/rubys-backups-20261204/`).
+- **Found on 2026-12-04** (changed on 2026-12-03 in WHM/cPanel, not by this project): account
+  rubydranzo's domain was changed from ruby.dranzo.com to **rubyserenity.com** (ruby.dranzo.com is no
+  longer on the server; Cloudflare gives 526); the portal's `.htaccess` frame-src was edited to
+  rubyserenity.com + serenity.dranzo.com; Serenity's admin, api, website homepage and images were
+  deleted to `~serenitydranzo/.trash/` with cPanel File Manager; serenity.dranzo.com now points to
+  another host (the website is served from there; /admin gives 404). So no admin could load in the portal.
+- **Serenity restored** in its own account (`public_html/admin`, `api` copied back from the trash; the
+  trash copy is kept; backup `~serenitydranzo/rubys-backups-20261204-restore/`). Not reachable at
+  serenity.dranzo.com any more, so it is unused.
+- **Moved to rubyserenity.com** (user's choice): portal at https://rubyserenity.com/, admins at
+  `/whisperingwillows/admin/`, `/teaktown/admin/` and, new, `/serenity/admin/` (files in account
+  rubydranzo; database serenitydranzo_sr stays in account serenitydranzo; uploads copied to
+  `~rubydranzo/serenity_admin_uploads`). Code changes: `embed.ts` PORTAL_ORIGINS and
+  `public/.htaccess` frame-ancestors → https://rubyserenity.com in all three admins; portal
+  `.env.production` addresses; `build-hosted-admins.mjs` builds Serenity too; live config.php
+  ALLOWED_ORIGINS → https://rubyserenity.com. Deployed with `release/deploy-rubyserenity-20261204.sh`
+  after backups in `~rubydranzo/rubys-backups-20261204-rubyserenity/` (portal + both folders + all
+  three DB dumps). Checks: portal 200; each admin 200 and API login 401; the three panels load in
+  the portal and all answer a sign-in; no PHP error logs. Not tested locally first (only origin strings
+  and folder paths changed).
+- **Password set again and confirmed**: the user ran `set-admin-password.php` once more for all three
+  api folders and typed a new password (admin@ruby.com existed everywhere, so nothing was created;
+  script deleted from the server afterwards). The user signed in at https://rubyserenity.com/ and
+  confirmed all three panels open with it.
+
 ## Testing done (local)
 `python tests/test_portal.py` against both admins running locally (`npm run local`) and the portal
 dev server. Checks cover loading, sign-in, switching without reload, refresh, data and
