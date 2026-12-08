@@ -286,6 +286,17 @@ pricing, B2B agents, OTA platforms, referrals, restaurant menu, Conference Hall,
   script deleted from the server afterwards). The user signed in at https://rubyserenity.com/ and
   confirmed all three panels open with it.
 
+## 2026-12-08: Place and ID proof optional on New booking (all three admins)
+- New booking no longer requires **Place** or **Attach document** (asterisks removed; a rejected file
+  still blocks saving). Frontend only; the API already allowed both to be empty. Tested locally
+  (booking saved without either). Deployed only `public_html/whisperingwillows/admin/` with
+  `release/deploy-ww-admin-20261208.sh`; backup `~rubydranzo/rubys-backups-20261208-ww-admin/admin.tgz`.
+  Live build `index-_fFE5VN4.js` (was `index-Zd3J7LTK.js`). Commit c91dd82 in whisperingwillows-admin.
+- Same change in **TeakTown** (commit 243ced6, live `index-l4JZl_0M.js`, was `index-B9blZzFQ.js`) and
+  **Serenity** (commit fabc58d, live `index-DMcYwTOB.js`, was `index-CV96Kk_K.js`), tested locally,
+  deployed with `release/deploy-tt-sr-admin-20261208.sh`; backups
+  `~rubydranzo/rubys-backups-20261208-tt-sr-admin/{teaktown,serenity}-admin.tgz`.
+
 ## Testing done (local)
 `python tests/test_portal.py` against both admins running locally (`npm run local`) and the portal
 dev server. Checks cover loading, sign-in, switching without reload, refresh, data and
