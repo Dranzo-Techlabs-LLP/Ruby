@@ -308,6 +308,10 @@ pricing, B2B agents, OTA platforms, referrals, restaurant menu, Conference Hall,
   first). Backups `~rubydranzo/rubys-backups-20261209-sr-parts/` (Serenity files + full DB dump). Live
   build `index-CwHi5YXU.js` (was `index-DMcYwTOB.js`). Tested locally: add/edit/remove, duplicate names
   and min > max refused, phone width.
+- New / Edit booking: when a room with parts is selected, a box under the room buttons lists them
+  ("Family Villa includes Room 1 · 2–3 guests, …"); information only, the villa is still one room.
+  Admin page only, deployed with `release/deploy-sr-admin-20261209b.sh`; backup
+  `~rubydranzo/rubys-backups-20261209b-sr-admin/admin.tgz`. Live build `index-CfL3DYBu.js`.
 
 ## Testing done (local)
 `python tests/test_portal.py` against both admins running locally (`npm run local`) and the portal
