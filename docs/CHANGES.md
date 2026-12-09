@@ -312,6 +312,9 @@ pricing, B2B agents, OTA platforms, referrals, restaurant menu, Conference Hall,
   ("Family Villa includes Room 1 · 2–3 guests, …"); information only, the villa is still one room.
   Admin page only, deployed with `release/deploy-sr-admin-20261209b.sh`; backup
   `~rubydranzo/rubys-backups-20261209b-sr-admin/admin.tgz`. Live build `index-CfL3DYBu.js`.
+- **Removed again the same day** (user's request): the booking-form box is gone; the live admin page
+  was restored from that backup (`index-CwHi5YXU.js`, room-card parts kept). Code reverted in
+  serenity-admin (BookingForm.tsx back to before 662ed04).
 
 ## Testing done (local)
 `python tests/test_portal.py` against both admins running locally (`npm run local`) and the portal
