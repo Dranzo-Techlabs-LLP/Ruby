@@ -297,6 +297,18 @@ pricing, B2B agents, OTA platforms, referrals, restaurant menu, Conference Hall,
   deployed with `release/deploy-tt-sr-admin-20261208.sh`; backups
   `~rubydranzo/rubys-backups-20261208-tt-sr-admin/{teaktown,serenity}-admin.tgz`.
 
+## 2026-12-09: Serenity — parts inside a room (Family Villa)
+- Configuration → Rooms: a room can list parts under its Capacity ("Inside Family Villa"), each with a
+  name and min–max guests; edited on the room's card (add / remove, up to 20). The room is still booked
+  as one; parts appear nowhere else. Stored as JSON in `room_overrides.parts` (new column, schema v8,
+  added by the API on its first request). Serenity only; TeakTown and Whispering Willows unchanged.
+- Family Villa's parts set on the server: Room 1 (2–3 guests), Room 2 (2–3), Bunk bed (1–2). The villa's
+  own capacity on the server is 2–10 (changed in the admin after the screenshot showed 1–2; left as is).
+- Deployed with `release/deploy-sr-parts-20261209.sh` (checked the live API matched the 2026-12-04 code
+  first). Backups `~rubydranzo/rubys-backups-20261209-sr-parts/` (Serenity files + full DB dump). Live
+  build `index-CwHi5YXU.js` (was `index-DMcYwTOB.js`). Tested locally: add/edit/remove, duplicate names
+  and min > max refused, phone width.
+
 ## Testing done (local)
 `python tests/test_portal.py` against both admins running locally (`npm run local`) and the portal
 dev server. Checks cover loading, sign-in, switching without reload, refresh, data and
